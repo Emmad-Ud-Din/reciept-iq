@@ -1,0 +1,141 @@
+openapi: 3.0.3
+info:
+  title: ReceiptIQ API
+  version: 1.0.0
+  description: AI-powered expense tracker with natural language budgeting
+
+paths:
+  /api/receipts:
+    post:
+      summary: Upload a receipt image or paste raw text for AI extraction
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Receipt image (JPEG/PNG)
+                rawText:
+                  type: string
+                  description: Pasted bank transaction text (alternative to image)
+      responses:
+        "201":
+          description: Transaction created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Transaction"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /api/transactions:
+    get:
+      summary: List transactions with optional filters
+      parameters:
+        - name: category
+          in: query
+          schema:
+            type: string
+            enum: [Food, Transport, Shopping, Utilities, Entertainment]
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+      responses:
+        "200":
+          description: Array of transactions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  transactions:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Transaction"
+                  total:
+                    type: integer
+
+  /api/chat:
+    post:
+      summary: Natural language query over your transactions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message:
+                  type: string
+                  example: How much did I spend on food last week?
+      responses:
+        "200":
+          description: Streamed plain-text answer
+          content:
+            text/plain:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+components:
+  schemas:
+    Transaction:
+      type: object
+      properties:
+        _id:
+          type: string
+        merchant:
+          type: string
+        amount:
+          type: number
+        category:
+          type: string
+          enum: [Food, Transport, Shopping, Utilities, Entertainment, Other]
+        date:
+          type: string
+          format: date
+        rawText:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: string
+    ServerError:
+      description: Server error
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: string
