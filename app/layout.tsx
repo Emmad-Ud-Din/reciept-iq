@@ -1,30 +1,29 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
-import { Providers } from "@/components/Providers";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
+import { SessionProvider } from "@/components/SessionProvider";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "ReceiptIQ",
-  description: "AI-powered expense tracker with natural language budgeting",
+  title: "ReceiptIQ — AI Expense Tracker",
+  description:
+    "Upload receipts, track spending, and query your finances in plain English.",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const session = await getServerSession(authOptions);
+
   return (
     <html lang="en">
       <body className={inter.className}>
-        <Providers>
-          <header className="border-b px-6 py-4 flex items-center gap-2">
-            <span className="text-xl font-bold text-primary">ReceiptIQ</span>
-            <span className="text-muted-foreground text-sm">AI Expense Tracker</span>
-          </header>
-          <main className="max-w-7xl mx-auto px-4 py-8">{children}</main>
-        </Providers>
+        <SessionProvider session={session}>{children}</SessionProvider>
       </body>
     </html>
   );

@@ -7,12 +7,13 @@ import { anthropic } from "@/lib/claude";
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (!session?.userId) {
+  if (!session?.user?.id) {
     return new Response(JSON.stringify({ error: "UNAUTHORIZED" }), {
       status: 401,
       headers: { "Content-Type": "application/json" },
     });
   }
+  const userId = session.user.id;
 
   try {
     const { message } = await req.json();
@@ -25,10 +26,7 @@ export async function POST(req: NextRequest) {
 
     await connectDB();
 
-    const recent = await Transaction.find({
-      userId: session.userId,
-      deletedAt: { $exists: false },
-    })
+    const recent = await Transaction.find({ userId, deletedAt: null })
       .sort({ date: -1 })
       .limit(60)
       .lean();
@@ -42,7 +40,7 @@ export async function POST(req: NextRequest) {
       messages: [
         {
           role: "user",
-          content: `Transactions: ${JSON.stringify(recent, null, 2)}\n\n${message}`,
+          content: `Transactions:\n${JSON.stringify(recent, null, 2)}\n\n${message}`,
         },
       ],
     });

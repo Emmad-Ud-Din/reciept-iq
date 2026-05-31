@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { connectDB } from "@/lib/mongodb";
 import { Transaction } from "@/models/Transaction";
 import { extractReceiptFromImage } from "@/lib/claude";
+import { saveTransactionSchema } from "@/schemas/transaction";
 
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 type AllowedType = (typeof ALLOWED_TYPES)[number];
@@ -35,15 +36,44 @@ async function checkMagicBytes(file: File): Promise<boolean> {
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (!session?.userId) {
+  if (!session?.user?.id) {
     return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
   }
+  const userId = session.user.id;
 
   try {
     await connectDB();
 
+    const contentType = req.headers.get("content-type") ?? "";
+
+    // JSON body path — pre-extracted data save (from upload review form)
+    if (contentType.includes("application/json")) {
+      const body = await req.json();
+      const parsed = saveTransactionSchema.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: "INVALID_DATA", details: parsed.error.flatten() },
+          { status: 400 }
+        );
+      }
+      const data = parsed.data;
+      const transaction = await Transaction.create({
+        userId,
+        merchant: data.merchant,
+        amount: data.amount,
+        currency: data.currency,
+        category: data.category,
+        date: new Date(data.date),
+        rawText: data.rawText,
+        imageUrl: data.imageUrl,
+        notes: data.notes,
+      });
+      return NextResponse.json(transaction, { status: 201 });
+    }
+
+    // Multipart path — image upload with AI extraction
     const form = await req.formData();
-    const file = form.get("image") as File | null;
+    const file = (form.get("image") ?? form.get("file")) as File | null;
     const dateOverride = form.get("date") as string | null;
     const notes = form.get("notes") as string | null;
 
@@ -76,7 +106,7 @@ export async function POST(req: NextRequest) {
     }
 
     const transaction = await Transaction.create({
-      userId: session.userId,
+      userId,
       merchant: extracted.merchant,
       amount: extracted.amount,
       category: extracted.category,

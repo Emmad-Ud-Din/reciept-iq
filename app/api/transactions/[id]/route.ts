@@ -9,15 +9,16 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   const session = await getServerSession(authOptions);
-  if (!session?.userId) {
+  if (!session?.user?.id) {
     return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
   }
+  const userId = session.user.id;
 
   try {
     await connectDB();
 
     const result = await Transaction.findOneAndUpdate(
-      { _id: params.id, userId: session.userId, deletedAt: { $exists: false } },
+      { _id: params.id, userId, deletedAt: null },
       { deletedAt: new Date() }
     );
 

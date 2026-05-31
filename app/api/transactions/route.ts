@@ -3,48 +3,48 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { connectDB } from "@/lib/mongodb";
 import { Transaction } from "@/models/Transaction";
-
-type SortKey = "date_desc" | "date_asc" | "amount_desc";
-
-const SORT_MAP: Record<SortKey, Record<string, 1 | -1>> = {
-  date_desc: { date: -1 },
-  date_asc: { date: 1 },
-  amount_desc: { amount: -1 },
-};
+import { transactionQuerySchema } from "@/schemas/transaction";
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (!session?.userId) {
+  if (!session?.user?.id) {
     return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
   }
+  const userId = session.user.id;
 
   try {
     await connectDB();
 
     const { searchParams } = new URL(req.url);
-    const page = Math.max(1, parseInt(searchParams.get("page") ?? "1"));
-    const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") ?? "20")));
-    const category = searchParams.get("category");
-    const from = searchParams.get("from");
-    const to = searchParams.get("to");
-    const sortKey = (searchParams.get("sort") ?? "date_desc") as SortKey;
-    const sortQuery = SORT_MAP[sortKey] ?? SORT_MAP.date_desc;
+    const parsed = transactionQuerySchema.safeParse(
+      Object.fromEntries(searchParams.entries())
+    );
+    if (!parsed.success) {
+      return NextResponse.json({ error: "INVALID_PARAMS" }, { status: 400 });
+    }
+
+    const { page, limit, category, from, to, sort } = parsed.data;
 
     const filter: Record<string, unknown> = {
-      userId: session.userId,
-      deletedAt: { $exists: false },
+      userId,
+      deletedAt: null,
     };
     if (category) filter.category = category;
     if (from || to) {
-      const dateFilter: Record<string, Date> = {};
-      if (from) dateFilter.$gte = new Date(from);
-      if (to) dateFilter.$lte = new Date(to);
-      filter.date = dateFilter;
+      filter.date = {};
+      if (from) (filter.date as Record<string, Date>).$gte = new Date(from);
+      if (to) (filter.date as Record<string, Date>).$lte = new Date(to);
     }
+
+    const sortMap = {
+      date_desc: { date: -1 as const },
+      date_asc: { date: 1 as const },
+      amount_desc: { amount: -1 as const },
+    } as const;
 
     const [data, total] = await Promise.all([
       Transaction.find(filter)
-        .sort(sortQuery)
+        .sort(sortMap[sort])
         .skip((page - 1) * limit)
         .limit(limit)
         .lean(),

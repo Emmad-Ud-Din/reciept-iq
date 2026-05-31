@@ -11,29 +11,24 @@ export const CATEGORIES = [
 
 export type Category = (typeof CATEGORIES)[number];
 
-export const CategoryEnum = z.enum(CATEGORIES);
+export const categorySchema = z.enum(CATEGORIES);
 
-export const ExtractedReceiptSchema = z.object({
-  merchant: z.string().nullable(),
-  amount: z.number().nullable(),
-  date: z.string().nullable(),
-  category: CategoryEnum.nullable(),
-  rawText: z.string().nullable(),
+export const transactionQuerySchema = z.object({
+  page: z.coerce.number().int().positive().default(1),
+  limit: z.coerce.number().int().positive().max(100).default(20),
+  category: categorySchema.optional(),
+  from: z.string().optional(),
+  to: z.string().optional(),
+  sort: z.enum(["date_desc", "date_asc", "amount_desc"]).default("date_desc"),
 });
 
-export const ReceiptUploadSchema = z.object({
-  date: z.string().optional(),
-  notes: z.string().max(500).optional(),
-});
-
-export const TransactionCreateSchema = z.object({
-  userId: z.string(),
+export const saveTransactionSchema = z.object({
   merchant: z.string().min(1),
   amount: z.number().positive(),
-  currency: z.string().length(3).default("TRY"),
-  category: CategoryEnum,
-  date: z.date(),
-  rawText: z.string().optional(),
-  imageUrl: z.string().url().optional(),
+  date: z.string(),
+  category: categorySchema,
+  currency: z.string().default("TRY"),
   notes: z.string().max(500).optional(),
+  imageUrl: z.string().url().optional(),
+  rawText: z.string().optional(),
 });

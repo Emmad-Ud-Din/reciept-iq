@@ -1,9 +1,9 @@
 import type { NextAuthOptions, DefaultSession } from "next-auth";
+import { getServerSession } from "next-auth";
 import GoogleProvider from "next-auth/providers/google";
 
 declare module "next-auth" {
   interface Session {
-    userId: string;
     user: { id: string } & DefaultSession["user"];
   }
 }
@@ -17,11 +17,14 @@ export const authOptions: NextAuthOptions = {
   ],
   callbacks: {
     session({ session, token }) {
-      if (token.sub) {
-        session.userId = token.sub;
-        if (session.user) (session.user as any).id = token.sub;
+      if (session.user && token.sub) {
+        (session.user as { id?: string }).id = token.sub;
       }
       return session;
     },
   },
 };
+
+export function auth() {
+  return getServerSession(authOptions);
+}

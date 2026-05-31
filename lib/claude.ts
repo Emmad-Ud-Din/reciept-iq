@@ -1,11 +1,12 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { CATEGORIES, type Category } from "@/schemas/transaction";
+import { CATEGORIES, type Category } from "@/models/Transaction";
 
 export const anthropic = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
 });
 
 export type { Category };
+export { CATEGORIES };
 
 export interface ExtractedReceipt {
   merchant: string | null;
@@ -18,7 +19,7 @@ export interface ExtractedReceipt {
 const SYSTEM_PROMPT =
   "You are a receipt parser. Extract data and respond ONLY with valid JSON. No prose, no markdown fences.";
 
-const USER_PROMPT = `Extract from this receipt: { "merchant": string, "amount": number, "date": "YYYY-MM-DD", "category": one of [${CATEGORIES.join(", ")}], "rawText": string }. If a field cannot be determined, use null.`;
+const EXTRACTION_SCHEMA = `{ "merchant": string, "amount": number, "date": "YYYY-MM-DD", "category": one of [${CATEGORIES.map((c) => `"${c}"`).join(", ")}], "rawText": string }`;
 
 export async function extractReceiptFromImage(
   base64Image: string,
@@ -36,13 +37,17 @@ export async function extractReceiptFromImage(
             type: "image",
             source: { type: "base64", media_type: mediaType, data: base64Image },
           },
-          { type: "text", text: USER_PROMPT },
+          {
+            type: "text",
+            text: `Extract from this receipt: ${EXTRACTION_SCHEMA}. If a field cannot be determined, use null.`,
+          },
         ],
       },
     ],
   });
 
-  const text = response.content[0].type === "text" ? response.content[0].text : "{}";
+  const text =
+    response.content[0].type === "text" ? response.content[0].text : "{}";
   return JSON.parse(text) as ExtractedReceipt;
 }
 
@@ -54,11 +59,12 @@ export async function extractReceiptFromText(rawText: string): Promise<Extracted
     messages: [
       {
         role: "user",
-        content: `${USER_PROMPT}\n\nReceipt text:\n${rawText}`,
+        content: `Extract from this receipt: ${EXTRACTION_SCHEMA}. If a field cannot be determined, use null.\n\nReceipt text:\n${rawText}`,
       },
     ],
   });
 
-  const text = response.content[0].type === "text" ? response.content[0].text : "{}";
+  const text =
+    response.content[0].type === "text" ? response.content[0].text : "{}";
   return JSON.parse(text) as ExtractedReceipt;
 }
