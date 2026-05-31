@@ -2,80 +2,154 @@ openapi: 3.0.3
 info:
   title: ReceiptIQ API
   version: 1.0.0
-  description: AI-powered expense tracker with natural language budgeting
+  description: AI-powered expense tracker — spec-first REST API
+
+servers:
+  - url: http://localhost:3000
+    description: Local dev
+  - url: https://receiptiq.vercel.app
+    description: Production
+
+security:
+  - cookieAuth: []
 
 paths:
   /api/receipts:
     post:
-      summary: Upload a receipt image or paste raw text for AI extraction
+      summary: Upload a receipt image for AI extraction
+      security:
+        - cookieAuth: []
       requestBody:
         required: true
         content:
           multipart/form-data:
             schema:
               type: object
+              required: [image]
               properties:
-                file:
+                image:
                   type: string
                   format: binary
-                  description: Receipt image (JPEG/PNG)
-                rawText:
+                  description: Receipt image — JPEG / PNG / WebP, max 5 MB
+                date:
                   type: string
-                  description: Pasted bank transaction text (alternative to image)
+                  format: date
+                  description: Optional ISO 8601 date override
+                notes:
+                  type: string
+                  maxLength: 500
+                  description: Optional user note
       responses:
         "201":
           description: Transaction created
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Transaction"
+                $ref: "#/components/schemas/ReceiptResponse"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          description: Invalid image or parse failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                INVALID_IMAGE:
+                  value: { error: "INVALID_IMAGE" }
+                PARSE_FAILED:
+                  value: { error: "PARSE_FAILED" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "500":
           $ref: "#/components/responses/ServerError"
 
   /api/transactions:
     get:
-      summary: List transactions with optional filters
+      summary: List transactions with filters and pagination
+      security:
+        - cookieAuth: []
       parameters:
-        - name: category
+        - name: page
           in: query
           schema:
-            type: string
-            enum: [Food, Transport, Shopping, Utilities, Entertainment]
-        - name: from
-          in: query
-          schema:
-            type: string
-            format: date
-        - name: to
-          in: query
-          schema:
-            type: string
-            format: date
+            type: integer
+            default: 1
         - name: limit
           in: query
           schema:
             type: integer
-            default: 50
+            default: 20
+            maximum: 100
+        - name: category
+          in: query
+          schema:
+            $ref: "#/components/schemas/Category"
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [date_desc, date_asc, amount_desc]
+            default: date_desc
       responses:
         "200":
-          description: Array of transactions
+          description: Paginated transaction list
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  transactions:
+                  data:
                     type: array
                     items:
                       $ref: "#/components/schemas/Transaction"
-                  total:
-                    type: integer
+                  meta:
+                    $ref: "#/components/schemas/PaginationMeta"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /api/transactions/{id}:
+    delete:
+      summary: Soft-delete a transaction
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted (no content)
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/ServerError"
 
   /api/chat:
     post:
-      summary: Natural language query over your transactions
+      summary: Natural language query over transactions (SSE streaming)
+      security:
+        - cookieAuth: []
       requestBody:
         required: true
         content:
@@ -89,53 +163,138 @@ paths:
                   example: How much did I spend on food last week?
       responses:
         "200":
-          description: Streamed plain-text answer
+          description: Server-Sent Events stream
           content:
-            text/plain:
+            text/event-stream:
               schema:
                 type: string
+                description: >
+                  SSE stream. Each event: `data: <JSON-encoded string>\n\n`.
+                  Terminated with `data: [DONE]\n\n`.
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/ServerError"
 
 components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: next-auth.session-token
+
   schemas:
+    Category:
+      type: string
+      enum:
+        - Food & Dining
+        - Transport
+        - Shopping
+        - Utilities & Bills
+        - Entertainment
+        - Other
+
     Transaction:
       type: object
       properties:
         _id:
+          type: string
+        userId:
+          type: string
+        merchant:
+          type: string
+        amount:
+          type: number
+        currency:
+          type: string
+          default: TRY
+        category:
+          $ref: "#/components/schemas/Category"
+        date:
+          type: string
+          format: date-time
+        rawText:
+          type: string
+          nullable: true
+        imageUrl:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ReceiptResponse:
+      type: object
+      properties:
+        id:
           type: string
         merchant:
           type: string
         amount:
           type: number
         category:
-          type: string
-          enum: [Food, Transport, Shopping, Utilities, Entertainment, Other]
+          $ref: "#/components/schemas/Category"
         date:
           type: string
-          format: date
-        rawText:
-          type: string
-        createdAt:
-          type: string
           format: date-time
+        imageUrl:
+          type: string
+          nullable: true
+
+    PaginationMeta:
+      type: object
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        pages:
+          type: integer
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
 
   responses:
+    Unauthorized:
+      description: No valid session
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: UNAUTHORIZED
+    RateLimited:
+      description: Too many requests
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: RATE_LIMITED
     BadRequest:
       description: Bad request
       content:
         application/json:
           schema:
-            type: object
-            properties:
-              error:
-                type: string
+            $ref: "#/components/schemas/Error"
     ServerError:
-      description: Server error
+      description: Internal server error
       content:
         application/json:
           schema:
-            type: object
-            properties:
-              error:
-                type: string
+            $ref: "#/components/schemas/Error"
+          example:
+            error: INTERNAL_ERROR
