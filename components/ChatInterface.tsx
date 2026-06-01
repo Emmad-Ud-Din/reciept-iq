@@ -4,6 +4,8 @@ import { useState, useRef, useEffect, FormEvent } from "react";
 import { Send, Bot, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 
 interface Message {
   role: "user" | "assistant";
@@ -169,13 +171,44 @@ export function ChatInterface() {
             </div>
             <div
               className={cn(
-                "rounded-2xl px-4 py-3 text-sm max-w-[80%] whitespace-pre-wrap",
+                "rounded-2xl px-4 py-3 text-sm max-w-[80%]",
                 msg.role === "user"
-                  ? "bg-primary text-primary-foreground rounded-tr-sm"
+                  ? "bg-primary text-primary-foreground rounded-tr-sm whitespace-pre-wrap"
                   : "bg-muted rounded-tl-sm"
               )}
             >
-              {msg.content}
+              {msg.role === "user" ? (
+                msg.content
+              ) : (
+                <ReactMarkdown
+                  remarkPlugins={[remarkGfm]}
+                  components={{
+                    p: ({ children }) => <p className="mb-2 last:mb-0 leading-relaxed">{children}</p>,
+                    strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
+                    em: ({ children }) => <em className="italic">{children}</em>,
+                    ul: ({ children }) => <ul className="list-disc pl-4 mb-2 space-y-0.5">{children}</ul>,
+                    ol: ({ children }) => <ol className="list-decimal pl-4 mb-2 space-y-0.5">{children}</ol>,
+                    li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+                    code: ({ children, className }) =>
+                      className ? (
+                        <code className="block bg-background/60 rounded px-3 py-2 my-1.5 text-xs font-mono overflow-x-auto whitespace-pre">{children}</code>
+                      ) : (
+                        <code className="bg-background/60 rounded px-1 py-0.5 text-xs font-mono">{children}</code>
+                      ),
+                    pre: ({ children }) => <pre className="my-1.5">{children}</pre>,
+                    h1: ({ children }) => <h1 className="font-bold text-base mb-1">{children}</h1>,
+                    h2: ({ children }) => <h2 className="font-semibold mb-1">{children}</h2>,
+                    h3: ({ children }) => <h3 className="font-semibold mb-1">{children}</h3>,
+                    a: ({ href, children }) => <a href={href} className="underline underline-offset-2 hover:opacity-80" target="_blank" rel="noopener noreferrer">{children}</a>,
+                    hr: () => <hr className="my-2 border-border" />,
+                    table: ({ children }) => <div className="overflow-x-auto my-2"><table className="w-full text-xs border-collapse">{children}</table></div>,
+                    th: ({ children }) => <th className="border border-border px-2 py-1 bg-background/40 font-medium text-left">{children}</th>,
+                    td: ({ children }) => <td className="border border-border px-2 py-1">{children}</td>,
+                  }}
+                >
+                  {msg.content}
+                </ReactMarkdown>
+              )}
               {streaming && i === messages.length - 1 && msg.role === "assistant" && (
                 <span className="inline-block w-1 h-4 ml-0.5 bg-current align-text-bottom animate-pulse" aria-hidden="true" />
               )}
