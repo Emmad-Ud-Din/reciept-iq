@@ -10,7 +10,7 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from "recharts";
-import { CATEGORIES } from "@/models/Transaction";
+import { CATEGORIES } from "@/schemas/transaction";
 import { formatCurrency } from "@/lib/utils";
 
 interface ChartData {
@@ -81,41 +81,55 @@ export function SpendChart({ refreshKey }: { refreshKey?: number }) {
   }
 
   return (
-    <ResponsiveContainer
-      width="100%"
-      height={220}
-      aria-label="Spend by category bar chart"
-    >
-      <BarChart data={data} margin={{ top: 4, right: 8, left: 0, bottom: 4 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-        <XAxis
-          dataKey="category"
-          tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
-          axisLine={false}
-          tickLine={false}
-        />
-        <YAxis
-          tickFormatter={(v) => `₺${v}`}
-          tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
-          axisLine={false}
-          tickLine={false}
-          width={50}
-        />
-        <Tooltip
-          formatter={(value: number) => [formatCurrency(value), "Spent"]}
-          contentStyle={{
-            borderRadius: "0.375rem",
-            border: "1px solid hsl(var(--border))",
-            fontSize: "12px",
-          }}
-        />
-        <Bar
-          dataKey="amount"
-          fill="hsl(var(--primary))"
-          radius={[4, 4, 0, 0]}
-          aria-label="Spending amount"
-        />
-      </BarChart>
-    </ResponsiveContainer>
+    <figure aria-label="Spend by category bar chart">
+      <ResponsiveContainer width="100%" height={220} aria-hidden="true">
+        <BarChart data={data} margin={{ top: 4, right: 8, left: 0, bottom: 4 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+          <XAxis
+            dataKey="category"
+            tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
+            axisLine={false}
+            tickLine={false}
+          />
+          <YAxis
+            tickFormatter={(v) => `₺${v}`}
+            tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
+            axisLine={false}
+            tickLine={false}
+            width={50}
+          />
+          <Tooltip
+            formatter={(value: number) => [formatCurrency(value), "Spent"]}
+            contentStyle={{
+              borderRadius: "0.375rem",
+              border: "1px solid hsl(var(--border))",
+              fontSize: "12px",
+            }}
+          />
+          <Bar
+            dataKey="amount"
+            fill="hsl(var(--primary))"
+            radius={[4, 4, 0, 0]}
+          />
+        </BarChart>
+      </ResponsiveContainer>
+      <table className="sr-only">
+        <caption>Spending by category this month</caption>
+        <thead>
+          <tr>
+            <th scope="col">Category</th>
+            <th scope="col">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.map((d) => (
+            <tr key={d.category}>
+              <td>{d.category}</td>
+              <td>{formatCurrency(d.amount)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </figure>
   );
 }

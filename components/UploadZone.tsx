@@ -4,9 +4,9 @@ import { useState, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Upload, FileImage, CheckCircle, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { CATEGORIES } from "@/models/Transaction";
+import { CATEGORIES } from "@/schemas/transaction";
 import { cn, formatCurrency } from "@/lib/utils";
-import type { Category } from "@/models/Transaction";
+import type { Category } from "@/schemas/transaction";
 
 type Step = "idle" | "preview" | "extracting" | "review" | "saving" | "done";
 
@@ -33,6 +33,7 @@ export function UploadZone() {
     category: "Other",
     notes: "",
   });
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const processFile = useCallback((file: File) => {
@@ -112,6 +113,7 @@ export function UploadZone() {
         rawText: data.rawText,
       };
       setExtracted(extractedData);
+      setImageUrl(data.imageUrl ?? null);
       setForm({
         ...extractedData,
         notes: "",
@@ -138,6 +140,7 @@ export function UploadZone() {
           category: form.category,
           notes: form.notes || undefined,
           rawText: extracted?.rawText,
+          imageUrl: imageUrl || undefined,
         }),
       });
 
@@ -159,6 +162,7 @@ export function UploadZone() {
     setPreviewUrl(null);
     setSelectedFile(null);
     setExtracted(null);
+    setImageUrl(null);
     setError(null);
     if (fileRef.current) fileRef.current.value = "";
   }

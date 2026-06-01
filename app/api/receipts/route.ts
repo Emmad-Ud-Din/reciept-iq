@@ -5,6 +5,8 @@ import { connectDB } from "@/lib/mongodb";
 import { Transaction } from "@/models/Transaction";
 import { extractReceiptFromImage } from "@/lib/claude";
 import { saveTransactionSchema } from "@/schemas/transaction";
+import { checkRateLimit } from "@/lib/rateLimit";
+import { put } from "@vercel/blob";
 
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 type AllowedType = (typeof ALLOWED_TYPES)[number];
@@ -14,8 +16,7 @@ function isAllowedType(t: string): t is AllowedType {
   return (ALLOWED_TYPES as readonly string[]).includes(t);
 }
 
-async function checkMagicBytes(file: File): Promise<boolean> {
-  const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+async function checkMagicBytes(header: Uint8Array): Promise<boolean> {
   const isJpeg = header[0] === 0xff && header[1] === 0xd8;
   const isPng =
     header[0] === 0x89 &&
@@ -46,7 +47,7 @@ export async function POST(req: NextRequest) {
 
     const contentType = req.headers.get("content-type") ?? "";
 
-    // JSON body path — pre-extracted data save (from upload review form)
+    // JSON body path — save pre-reviewed transaction data
     if (contentType.includes("application/json")) {
       const body = await req.json();
       const parsed = saveTransactionSchema.safeParse(body);
@@ -68,14 +69,27 @@ export async function POST(req: NextRequest) {
         imageUrl: data.imageUrl,
         notes: data.notes,
       });
-      return NextResponse.json(transaction, { status: 201 });
+      return NextResponse.json(
+        {
+          id: transaction._id,
+          merchant: transaction.merchant,
+          amount: transaction.amount,
+          category: transaction.category,
+          date: transaction.date,
+          imageUrl: transaction.imageUrl ?? null,
+        },
+        { status: 201 }
+      );
     }
 
-    // Multipart path — image upload with AI extraction
+    // Multipart path — validate + blob upload + AI extract (does NOT save)
+    if (!checkRateLimit(userId, 20, 60_000)) {
+      return NextResponse.json({ error: "RATE_LIMITED" }, { status: 429 });
+    }
+
     const form = await req.formData();
     const file = (form.get("image") ?? form.get("file")) as File | null;
     const dateOverride = form.get("date") as string | null;
-    const notes = form.get("notes") as string | null;
 
     if (!file || !isAllowedType(file.type)) {
       return NextResponse.json({ error: "INVALID_IMAGE" }, { status: 400 });
@@ -83,15 +97,32 @@ export async function POST(req: NextRequest) {
     if (file.size > MAX_SIZE) {
       return NextResponse.json({ error: "INVALID_IMAGE" }, { status: 400 });
     }
-    if (!(await checkMagicBytes(file))) {
+
+    // Read buffer once for magic-byte check, blob upload, and base64
+    const buffer = Buffer.from(await file.arrayBuffer());
+
+    if (!(await checkMagicBytes(new Uint8Array(buffer.buffer, 0, 12)))) {
       return NextResponse.json({ error: "INVALID_IMAGE" }, { status: 400 });
     }
 
-    const base64 = Buffer.from(await file.arrayBuffer()).toString("base64");
+    // Upload to Vercel Blob if token is configured
+    let imageUrl: string | undefined;
+    if (process.env.BLOB_READ_WRITE_TOKEN) {
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+      const blob = await put(
+        `receipts/${userId}/${Date.now()}-${safeName}`,
+        buffer,
+        { access: "public", contentType: file.type }
+      );
+      imageUrl = blob.url;
+    }
 
     let extracted;
     try {
-      extracted = await extractReceiptFromImage(base64, file.type as AllowedType);
+      extracted = await extractReceiptFromImage(
+        buffer.toString("base64"),
+        file.type as AllowedType
+      );
     } catch {
       return NextResponse.json({ error: "PARSE_FAILED" }, { status: 400 });
     }
@@ -105,27 +136,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "PARSE_FAILED" }, { status: 400 });
     }
 
-    const transaction = await Transaction.create({
-      userId,
+    return NextResponse.json({
       merchant: extracted.merchant,
       amount: extracted.amount,
+      date: dateOverride ?? extracted.date,
       category: extracted.category,
-      date: new Date(dateOverride ?? extracted.date),
       rawText: extracted.rawText ?? undefined,
-      notes: notes ?? undefined,
+      imageUrl: imageUrl ?? null,
     });
-
-    return NextResponse.json(
-      {
-        id: transaction._id,
-        merchant: transaction.merchant,
-        amount: transaction.amount,
-        category: transaction.category,
-        date: transaction.date,
-        imageUrl: transaction.imageUrl ?? null,
-      },
-      { status: 201 }
-    );
   } catch (err) {
     console.error(err);
     return NextResponse.json({ error: "INTERNAL_ERROR" }, { status: 500 });
