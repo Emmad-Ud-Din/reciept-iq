@@ -33,7 +33,7 @@ const CATEGORY_BADGE: Record<string, string> = {
   Other: "bg-gray-100 text-gray-700",
 };
 
-export function TransactionTable() {
+export function TransactionTable({ onDelete }: { onDelete?: () => void }) {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [meta, setMeta] = useState<Meta>({ page: 1, limit: 20, total: 0, pages: 0 });
   const [sort, setSort] = useState<SortKey>("date_desc");
@@ -70,6 +70,7 @@ export function TransactionTable() {
       if (res.ok) {
         setTransactions((prev) => prev.filter((t) => t._id !== id));
         setMeta((m) => ({ ...m, total: m.total - 1 }));
+        onDelete?.();
       }
     } finally {
       setDeleting(null);
